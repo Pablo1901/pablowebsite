@@ -1142,12 +1142,42 @@ h2 {
   flex: none;
   border-radius: 3px;
   object-fit: cover;
+  /* The teal Amazon tile would shout next to the mono glyphs — mute it. */
+  filter: grayscale(1) brightness(1.35);
+  opacity: 0.85;
 }
 
 .release__link:hover {
   color: #08050d;
   background: #fff;
   border-color: #fff;
+}
+
+/* Collapsed overflow: a "+N" pill that expands the remaining platforms. */
+.release__more {
+  padding: 0.32rem 0.55rem;
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: transparent;
+  font-family: var(--font-display);
+  font-size: 0.58rem;
+  letter-spacing: 0.08em;
+  color: #b6a7c9;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s;
+}
+
+.release__more:hover {
+  color: #fff;
+  border-color: rgba(255, 47, 179, 0.55);
+}
+
+.release__extra {
+  display: contents;
+}
+
+.release__extra[hidden] {
+  display: none;
 }
 
 /* -------------------------------------------------------------- contact */

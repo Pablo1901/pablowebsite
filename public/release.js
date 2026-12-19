@@ -97,9 +97,6 @@ function linkCard(link) {
     platform === 'Amazon Music'
       ? `<img class="social__img" src="/images/amazon-music.png" alt="" />`
       : `<svg viewBox="0 0 24 24"><use href="${PLATFORM_ICONS[platform] || '#i-link'}" /></svg>`;
-  const handle = ['Spotify', 'Apple Music', 'Beatport', 'Bandcamp'].includes(platform)
-    ? 'Listen now'
-    : platform;
 
   return `
     <a
@@ -114,7 +111,6 @@ function linkCard(link) {
       </span>
       <span class="social__copy">
         <span class="social__name">${escapeHtml(platform)}</span>
-        <span class="social__handle">${escapeHtml(handle)}</span>
       </span>
       <svg class="social__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <path d="M7 17 17 7M9 7h8v8" />

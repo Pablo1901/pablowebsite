@@ -170,6 +170,14 @@ async function loadReleases() {
 
     // Cards with a release page open it; the platform pills keep their own URLs.
     releasesGrid.addEventListener('click', (event) => {
+      const moreButton = event.target.closest('[data-more]');
+      if (moreButton) {
+        // Expand: show the hidden pills, drop the "+N" button.
+        const extra = moreButton.nextElementSibling;
+        extra.hidden = false;
+        moreButton.remove();
+        return;
+      }
       if (event.target.closest('.release__link')) return;
       const card = event.target.closest('.release');
       const slug = card && card.dataset.slug;
@@ -198,7 +206,10 @@ function releaseCard(release, isNew) {
     ? `<img src="${escapeAttribute(release.coverUrl)}" alt="" width="600" height="600" loading="lazy" decoding="async" />`
     : `<span class="release__placeholder" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="2.4" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /></svg></span>`;
 
+  // SoundCloud is skipped on the cards (its music is linked elsewhere) and the
+  // list is capped: four pills inline, the rest behind a "+N" expander.
   const links = (release.links || [])
+    .filter((link) => link.platform !== 'SoundCloud')
     .map((link) => {
       // Amazon Music uses its real brand tile; the rest use SVG glyphs.
       const glyph =
@@ -206,8 +217,13 @@ function releaseCard(release, isNew) {
           ? `<img src="/images/amazon-music.png" alt="" />`
           : `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="${PLATFORM_ICONS[link.platform] || '#i-link'}" /></svg>`;
       return `<a class="release__link" href="${escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer">${glyph}${escapeHtml(link.platform)}</a>`;
-    })
-    .join('');
+    });
+
+  const visible = links.slice(0, 4).join('');
+  const hidden = links.slice(4);
+  const moreButton = hidden.length
+    ? `<button class="release__more" type="button" data-more>+${hidden.length}</button>`
+    : '';
 
   const date = release.releaseDate ? releaseDateLabel(release.releaseDate) : '';
 
@@ -217,7 +233,7 @@ function releaseCard(release, isNew) {
       <div class="release__body">
         <h3 class="release__title">${escapeHtml(release.title)}</h3>
         ${date ? `<p class="release__date">${escapeHtml(date)}</p>` : ''}
-        ${links ? `<div class="release__links">${links}</div>` : ''}
+        ${links.length ? `<div class="release__links">${visible}${moreButton}<span class="release__extra" hidden>${hidden.join('')}</span></div>` : ''}
       </div>
     </article>`;
 }

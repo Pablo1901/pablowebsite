@@ -138,6 +138,7 @@ button {
 }
 
 .nav__inner {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -182,6 +183,15 @@ button {
 
 .nav__links a:hover {
   color: #fff;
+}
+
+@media (min-width: 720px) {
+  .nav__links {
+    display: flex;
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+  }
 }
 
 /* -------------------------------------------------------------- buttons */
@@ -342,61 +352,15 @@ button {
   font-weight: 600;
 }
 
-/* -------------------------------------------------------------- ticker */
-
-.ticker {
-  margin-top: clamp(2rem, 6vw, 3.5rem);
-  border-block: 1px solid var(--line-soft);
-  background: linear-gradient(90deg, rgba(180, 92, 255, 0.09), rgba(255, 47, 179, 0.07), rgba(180, 92, 255, 0.09));
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
-}
-
-.ticker__track {
-  display: flex;
-  width: max-content;
-  animation: marquee 38s linear infinite;
-}
-
-.ticker__group {
-  display: flex;
-  flex: none;
-  padding-block: 0.72rem;
-}
-
-.ticker__group span {
-  display: inline-flex;
-  align-items: center;
-  gap: 1.1rem;
-  padding-inline: 1.1rem;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 0.7rem;
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: #e2d4f2;
-}
-
-.ticker__group span::after {
-  content: '';
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--magenta);
-  box-shadow: 0 0 10px var(--magenta);
-}
-
-@keyframes marquee {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
-}
-
 /* ------------------------------------------------------------ sections */
 
 .section {
   padding-block: clamp(3.25rem, 9vw, 5.5rem);
+}
+
+/* The first section (social links) sits a bit closer to the hero. */
+.section#links {
+  padding-block: clamp(1.9rem, 5.5vw, 3.4rem);
 }
 
 .section + .section {
@@ -1039,6 +1003,53 @@ h2 {
   box-shadow: 0 22px 44px -28px rgba(180, 92, 255, 0.9);
 }
 
+/* Cards with a release page are clickable (and keyboard reachable). */
+.release[data-slug] {
+  cursor: pointer;
+}
+
+.release[data-slug]:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
+
+/* The newest release: a slow, subtle neon pulse on the cover + border. */
+.release--new {
+  border-color: rgba(255, 47, 179, 0.4);
+  animation: release-glow 3.2s ease-in-out infinite;
+}
+
+.release--new .release__art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(255, 47, 179, 0.55);
+  animation: release-shine 3.2s ease-in-out infinite;
+}
+
+.release--new .release__date {
+  color: var(--magenta);
+}
+
+@keyframes release-glow {
+  0%, 100% { box-shadow: 0 22px 44px -28px rgba(180, 92, 255, 0.9); }
+  50% { box-shadow: 0 22px 54px -22px rgba(255, 47, 179, 0.75); }
+}
+
+@keyframes release-shine {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .release--new,
+  .release--new .release__art::after {
+    animation: none;
+  }
+}
+
 .release__art {
   position: relative;
   display: block;
@@ -1104,7 +1115,10 @@ h2 {
 }
 
 .release__link {
-  padding: 0.32rem 0.52rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.32rem 0.55rem;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 999px;
   font-family: var(--font-display);
@@ -1114,6 +1128,20 @@ h2 {
   color: #ddd0ee;
   text-decoration: none;
   transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+
+.release__link svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+
+.release__link img {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border-radius: 3px;
+  object-fit: cover;
 }
 
 .release__link:hover {
@@ -1354,6 +1382,9 @@ h2 {
 @media (min-width: 720px) {
   .nav__links {
     display: flex;
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
   }
 
   .links {
@@ -1413,14 +1444,6 @@ h2 {
   .js .reveal {
     opacity: 1;
     transform: none;
-  }
-
-  .name__logo {
-    animation: none;
-  }
-
-  .ticker__track {
-    animation: none;
   }
 }
 

@@ -74,6 +74,19 @@
               <input type="date" name="releaseDate" />
             </label>
 
+            <label>
+              Label
+              <input type="text" name="label" maxlength="120" placeholder="Record label (optional)" />
+            </label>
+
+            <label>
+              Page address (slug)
+              <input type="text" name="slug" maxlength="80" placeholder="auto-generated from title" />
+            </label>
+            <p class="admin-hint" id="page-url-hint" hidden>
+              Release page: <a id="page-url" href="#" target="_blank" rel="noopener"></a>
+            </p>
+
             <label class="admin-cover">
               Cover
               <input type="file" name="cover" id="cover-input" accept="image/jpeg,image/png,image/webp" />

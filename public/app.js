@@ -163,28 +163,56 @@ async function loadReleases() {
     if (!releases.length) return;
 
     releasesEmpty.hidden = true;
-    releasesGrid.innerHTML = releases.map(releaseCard).join('');
+    // The list arrives newest-first; the top card is the latest drop.
+    releasesGrid.innerHTML = releases
+      .map((release, index) => releaseCard(release, index === 0))
+      .join('');
+
+    // Cards with a release page open it; the platform pills keep their own URLs.
+    releasesGrid.addEventListener('click', (event) => {
+      if (event.target.closest('.release__link')) return;
+      const card = event.target.closest('.release');
+      const slug = card && card.dataset.slug;
+      if (slug) window.location.href = `/release/${slug}`;
+    });
   } catch {
     /* keep the empty state when the API is unavailable */
   }
 }
 
-function releaseCard(release) {
+const PLATFORM_ICONS = {
+  Spotify: '#i-spotify',
+  'Apple Music': '#i-applemusic',
+  'YouTube Music': '#i-youtubemusic',
+  SoundCloud: '#i-soundcloud',
+  Beatport: '#i-beatport',
+  Deezer: '#i-deezer',
+  Tidal: '#i-tidal',
+  'Amazon Music': '#i-amazonmusic',
+  Traxsource: '#i-traxsource',
+  Bandcamp: '#i-bandcamp',
+};
+
+function releaseCard(release, isNew) {
   const cover = release.coverUrl
     ? `<img src="${escapeAttribute(release.coverUrl)}" alt="" width="600" height="600" loading="lazy" decoding="async" />`
     : `<span class="release__placeholder" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="2.4" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /></svg></span>`;
 
   const links = (release.links || [])
-    .map(
-      (link) =>
-        `<a class="release__link" href="${escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.platform)}</a>`,
-    )
+    .map((link) => {
+      // Amazon Music uses its real brand tile; the rest use SVG glyphs.
+      const glyph =
+        link.platform === 'Amazon Music'
+          ? `<img src="/images/amazon-music.png" alt="" />`
+          : `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="${PLATFORM_ICONS[link.platform] || '#i-link'}" /></svg>`;
+      return `<a class="release__link" href="${escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer">${glyph}${escapeHtml(link.platform)}</a>`;
+    })
     .join('');
 
   const date = release.releaseDate ? releaseDateLabel(release.releaseDate) : '';
 
   return `
-    <article class="release">
+    <article class="release${isNew ? ' release--new' : ''}"${release.slug ? ` data-slug="${escapeAttribute(release.slug)}"` : ''}>
       <div class="release__art">${cover}</div>
       <div class="release__body">
         <h3 class="release__title">${escapeHtml(release.title)}</h3>

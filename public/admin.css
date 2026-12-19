@@ -206,9 +206,15 @@ select:focus-visible {
 
 .admin-link-row {
   display: grid;
-  grid-template-columns: 126px minmax(0, 1fr) 32px;
+  grid-template-columns: 120px minmax(0, 1fr) 30px 30px 30px;
   gap: 0.4rem;
   margin-bottom: 0.45rem;
+}
+
+.admin-link-row button[data-move-up],
+.admin-link-row button[data-move-down] {
+  font-size: 0.9rem;
+  line-height: 1;
 }
 
 .admin-link-row button {

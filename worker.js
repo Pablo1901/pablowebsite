@@ -158,6 +158,8 @@ function ensureSchema(env) {
       env.DB.prepare(`CREATE TABLE IF NOT EXISTS releases (
         id TEXT PRIMARY KEY,
         title TEXT NOT NULL,
+        slug TEXT NOT NULL DEFAULT '',
+        label TEXT NOT NULL DEFAULT '',
         release_date TEXT NOT NULL DEFAULT '',
         links TEXT NOT NULL DEFAULT '[]',
         cover TEXT,
@@ -183,10 +185,25 @@ function ensureSchema(env) {
       env.DB.prepare(
         'CREATE INDEX IF NOT EXISTS releases_date_idx ON releases (release_date)',
       ),
-    ]).catch((error) => {
-      schemaPromise = null;
-      throw error;
-    });
+    ])
+      .catch((error) => {
+        schemaPromise = null;
+        throw error;
+      })
+      .then(async () => {
+        // Older databases predate slug/label — add them in place. Each ALTER is
+        // its own statement: a "duplicate column" on an up-to-date database is
+        // harmless and must not fail the schema setup above.
+        for (const column of ['slug', 'label']) {
+          try {
+            await env.DB.prepare(
+              `ALTER TABLE releases ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`,
+            ).run();
+          } catch {
+            /* column already exists */
+          }
+        }
+      });
   }
   return schemaPromise;
 }
@@ -201,6 +218,8 @@ function publicRelease(row) {
   return {
     id: row.id,
     title: row.title,
+    slug: row.slug || '',
+    label: row.label || '',
     releaseDate: row.release_date,
     links: Array.isArray(links) ? links : [],
     coverUrl: row.has_cover
@@ -448,12 +467,23 @@ function coverBytes(stored) {
   return null;
 }
 
+function slugify(value) {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+}
+
 function releasePayload(body) {
   const title = String(body.title || '').trim().slice(0, 120);
   if (!title) return { error: 'A title is required.' };
   const releaseDate = /^\d{4}-\d{2}-\d{2}$/.test(body.releaseDate || '')
     ? body.releaseDate
     : '';
+  const label = String(body.label || '').trim().slice(0, 120);
   const supplied = (Array.isArray(body.links) ? body.links : [])
     .filter((link) => link && typeof link.url === 'string' && link.url.trim())
     .slice(0, 12);
@@ -466,7 +496,11 @@ function releasePayload(body) {
 
   const cover = decodeCover(body.cover);
   if (cover.error) return { error: cover.error };
-  return { title, releaseDate, links, cover };
+
+  // Slug: taken from the body when supplied, otherwise derived from the title.
+  const slug = slugify(body.slug || title);
+  if (!slug) return { error: 'Could not build a page address from this title.' };
+  return { title, slug, label, releaseDate, links, cover };
 }
 
 async function listPublicReleases(env) {
@@ -476,7 +510,7 @@ async function listPublicReleases(env) {
     return json({ releases: [] }, 200, { 'cache-control': 'no-store' });
   }
   const { results } = await env.DB.prepare(
-    `SELECT id, title, release_date, links, updated_at,
+    `SELECT id, title, slug, label, release_date, links, updated_at,
             (cover IS NOT NULL) AS has_cover
      FROM releases
      ORDER BY release_date DESC, created_at DESC`,
@@ -488,9 +522,32 @@ async function listPublicReleases(env) {
   );
 }
 
+async function getPublicRelease(env, slug) {
+  try {
+    await ensureSchema(env);
+  } catch {
+    return json({ error: 'storage_unavailable' }, 503);
+  }
+  const row = await env.DB.prepare(
+    `SELECT id, title, slug, label, release_date, links, updated_at,
+            (cover IS NOT NULL) AS has_cover
+     FROM releases
+     WHERE lower(slug) = lower(?)
+     LIMIT 1`,
+  )
+    .bind(slug)
+    .first();
+  if (!row) return json({ error: 'release_not_found' }, 404);
+  return json(
+    { release: publicRelease(row) },
+    200,
+    { 'cache-control': 'public, max-age=30' },
+  );
+}
+
 async function listAllReleases(env) {
   const { results } = await env.DB.prepare(
-    `SELECT id, title, release_date, links, updated_at,
+    `SELECT id, title, slug, label, release_date, links, updated_at,
             (cover IS NOT NULL) AS has_cover
      FROM releases
      ORDER BY release_date DESC, created_at DESC`,
@@ -544,14 +601,24 @@ async function createRelease(request, env) {
   const id = crypto.randomUUID();
   const now = Date.now();
 
+  // One URL per slug — fail loudly if a release page address is taken.
+  const clash = await env.DB.prepare('SELECT id FROM releases WHERE slug = ?')
+    .bind(payload.slug)
+    .first();
+  if (clash) {
+    return json({ error: 'That page address is already in use.' }, 409);
+  }
+
   await env.DB.prepare(
     `INSERT INTO releases
-      (id, title, release_date, links, cover, cover_type, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      (id, title, slug, label, release_date, links, cover, cover_type, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id,
       payload.title,
+      payload.slug,
+      payload.label,
       payload.releaseDate,
       JSON.stringify(payload.links),
       payload.cover.data,
@@ -561,7 +628,7 @@ async function createRelease(request, env) {
     )
     .run();
 
-  return json({ ok: true, id }, 201);
+  return json({ ok: true, id, slug: payload.slug }, 201);
 }
 
 async function updateRelease(request, env, id) {
@@ -579,9 +646,27 @@ async function updateRelease(request, env, id) {
   if (payload.error) return json({ error: payload.error }, 400);
 
   const now = Date.now();
-  const fields = ['title = ?', 'release_date = ?', 'links = ?', 'updated_at = ?'];
+  const clash = await env.DB.prepare(
+    'SELECT id FROM releases WHERE slug = ? AND id != ?',
+  )
+    .bind(payload.slug, id)
+    .first();
+  if (clash) {
+    return json({ error: 'That page address is already in use.' }, 409);
+  }
+
+  const fields = [
+    'title = ?',
+    'slug = ?',
+    'label = ?',
+    'release_date = ?',
+    'links = ?',
+    'updated_at = ?',
+  ];
   const values = [
     payload.title,
+    payload.slug,
+    payload.label,
     payload.releaseDate,
     JSON.stringify(payload.links),
     now,
@@ -854,6 +939,40 @@ export default {
 
     if (pathname === '/api/releases' && request.method === 'GET') {
       return listPublicReleases(env);
+    }
+
+    // Single release for the linktree page (matched by slug).
+    const apiReleaseMatch = pathname.match(/^\/api\/releases\/slug\/([\w-]+)$/);
+    if (apiReleaseMatch && request.method === 'GET') {
+      return getPublicRelease(env, apiReleaseMatch[1]);
+    }
+
+    // Linktree-style release page: /release/<slug>
+    const pageMatch = pathname.match(/^\/release\/([a-z0-9-]+)\/?$/i);
+    if (pageMatch && (request.method === 'GET' || request.method === 'HEAD')) {
+      // Serve /release.html without letting the asset server redirect it to its
+      // "pretty URL" /release — that would erase the slug from the address bar.
+      const asset = await env.ASSETS.fetch(
+        new Request(new URL('/release.html', url), {
+          method: 'GET',
+          redirect: 'manual',
+        }),
+      );
+      const html = asset.status >= 300 && asset.status < 400
+        ? await env.ASSETS.fetch(
+            new Request(new URL(asset.headers.get('location') || '/release.html', url), {
+              method: 'GET',
+            }),
+          )
+        : asset;
+      return new Response(html.body, {
+        status: 200,
+        headers: {
+          'content-type':
+            html.headers.get('content-type') || 'text/html; charset=utf-8',
+          'cache-control': 'no-cache',
+        },
+      });
     }
 
     const coverMatch = pathname.match(/^\/api\/releases\/([\w-]+)\/cover$/);

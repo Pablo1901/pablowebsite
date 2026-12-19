@@ -26,6 +26,8 @@ const formError = document.getElementById('form-error');
 const coverInput = document.getElementById('cover-input');
 const coverPreview = document.getElementById('cover-preview');
 const linkRows = document.getElementById('link-rows');
+const pageUrlHint = document.getElementById('page-url-hint');
+const pageUrlLink = document.getElementById('page-url');
 const releaseList = document.getElementById('release-list');
 const favouriteForm = document.getElementById('favourite-form');
 const favouriteFormTitle = document.getElementById('favourite-form-title');
@@ -222,6 +224,39 @@ document.getElementById('cancel-edit').addEventListener('click', () => {
 
 document.getElementById('add-link').addEventListener('click', () => addLinkRow());
 
+linkRows.addEventListener('click', (event) => {
+  const up = event.target.closest('[data-move-up]');
+  const down = event.target.closest('[data-move-down]');
+  if (!up && !down) return;
+  const row = (up || down).closest('.admin-link-row');
+  if (up && row.previousElementSibling) {
+    row.previousElementSibling.before(row);
+  } else if (down && row.nextElementSibling) {
+    row.nextElementSibling.after(row);
+  }
+});
+
+// Live preview of the release page address while typing.
+function updatePageUrl() {
+  const raw = releaseForm.elements.slug.value.trim() || releaseForm.elements.title.value.trim();
+  const slug = String(raw || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  if (!slug) {
+    pageUrlHint.hidden = true;
+    return;
+  }
+  pageUrlLink.textContent = `${window.location.origin}/release/${slug}`;
+  pageUrlLink.href = `/release/${slug}`;
+  pageUrlHint.hidden = false;
+}
+
+releaseForm.elements.title.addEventListener('input', updatePageUrl);
+releaseForm.elements.slug.addEventListener('input', updatePageUrl);
+
 logoutButton.addEventListener('click', async () => {
   await fetch('/api/admin/logout', {
     method: 'POST',
@@ -301,6 +336,8 @@ releaseForm.addEventListener('submit', async (event) => {
 
   const payload = {
     title,
+    label: String(data.get('label') || '').trim(),
+    slug: String(data.get('slug') || '').trim(),
     releaseDate: String(data.get('releaseDate') || ''),
     links,
   };
@@ -329,6 +366,7 @@ releaseForm.addEventListener('submit', async (event) => {
       ? 'Release updated.'
       : 'Release added — it is live on the site.';
     releaseForm.hidden = true;
+    pageUrlHint.hidden = true;
     state.editingId = null;
     state.cover = null;
     releaseForm.reset();
@@ -571,6 +609,7 @@ function startCreate() {
   coverPreview.hidden = true;
   linkRows.innerHTML = '';
   addLinkRow('Spotify');
+  updatePageUrl();
   releaseForm.hidden = false;
   releaseForm.elements.title.focus();
   releaseForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -586,6 +625,8 @@ function startEdit(release) {
 
   releaseForm.elements.title.value = release.title;
   releaseForm.elements.releaseDate.value = release.releaseDate || '';
+  releaseForm.elements.label.value = release.label || '';
+  releaseForm.elements.slug.value = release.slug || '';
 
   linkRows.innerHTML = '';
   if (release.links.length) {
@@ -593,6 +634,8 @@ function startEdit(release) {
   } else {
     addLinkRow();
   }
+
+  updatePageUrl();
 
   if (release.coverUrl) {
     coverPreview.src = release.coverUrl;
@@ -617,9 +660,11 @@ function addLinkRow(platform = 'Spotify', url = '') {
       ).join('')}
     </select>
     <input type="url" placeholder="https://…" value="${escapeAttribute(url)}" aria-label="Link URL" />
+    <button type="button" data-move-up aria-label="Move link up">↑</button>
+    <button type="button" data-move-down aria-label="Move link down">↓</button>
     <button type="button" aria-label="Remove link">×</button>
   `;
-  row.querySelector('button').addEventListener('click', () => row.remove());
+  row.querySelector('button:last-child').addEventListener('click', () => row.remove());
   linkRows.appendChild(row);
 }
 
